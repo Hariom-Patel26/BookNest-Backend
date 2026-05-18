@@ -1,0 +1,82 @@
+{
+  "properties": {
+    "id": {
+      "type": "keyword"
+    },
+    "title": {
+      "type": "text",
+      "analyzer": "english",
+      "fields": {
+        "autocomplete": {
+          "type": "text",
+          "analyzer": "autocomplete",
+          "search_analyzer": "autocomplete_search"
+        },
+        "keyword": {
+          "type": "keyword"
+        }
+      }
+    },
+    "author": {
+      "type": "text",
+      "analyzer": "english",
+      "fields": {
+        "autocomplete": {
+          "type": "text",
+          "analyzer": "autocomplete",
+          "search_analyzer": "autocomplete_search"
+        },
+        "keyword": {
+          "type": "keyword"
+        }
+      }
+    },
+    "isbn": {
+      "type": "keyword"
+    },
+    "genre": {
+      "type": "keyword",
+      "fields": {
+        "text": {
+          "type": "text"
+        }
+      }
+    },
+    "publisher": {
+      "type": "text",
+      "analyzer": "english",
+      "fields": {
+        "keyword": {
+          "type": "keyword"
+        }
+      }
+    },
+    "price": {
+      "type": "double"
+    },
+    "stock": {
+      "type": "integer"
+    },
+    "rating": {
+      "type": "double"
+    },
+    "description": {
+      "type": "text",
+      "analyzer": "english"
+    },
+    "coverImageUrl": {
+      "type": "keyword",
+      "index": false
+    },
+    "publishedDate": {
+      "type": "date",
+      "format": "yyyy-MM-dd"
+    },
+    "featured": {
+      "type": "boolean"
+    },
+    "active": {
+      "type": "boolean"
+    }
+  }
+}
