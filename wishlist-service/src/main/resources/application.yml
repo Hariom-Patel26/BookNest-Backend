@@ -1,0 +1,47 @@
+server:
+    port: 8088
+
+spring:
+    application:
+        name: wishlist-service
+    datasource:
+        url: jdbc:mysql://localhost:3306/booknest_wishlist
+        username: ${MYSQL_USER}
+        password: ${MYSQL_ROOT_PASSWORD}
+        driver-class-name: com.mysql.cj.jdbc.Driver
+    jpa:
+        hibernate:
+            ddl-auto: update
+        show-sql: false
+        properties:
+            hibernate:
+                dialect: org.hibernate.dialect.MySQL8Dialect
+
+eureka:
+    client:
+        service-url:
+            defaultZone: http://eureka:${EUREKA_PASSWORD}@localhost:8761/eureka/
+    instance:
+        prefer-ip-address: true
+
+management:
+    endpoints:
+        web:
+            exposure:
+                include: health,info,metrics
+    endpoint:
+        health:
+            show-details: always
+
+logging:
+    level:
+        com.booknest.wishlist: DEBUG
+
+# ─── Springdoc / Swagger ───────────────────────────────────────────────────
+springdoc:
+    api-docs:
+        path: /v3/api-docs
+    swagger-ui:
+        path: /swagger-ui.html
+        operationsSorter: method
+        tagsSorter: alpha
