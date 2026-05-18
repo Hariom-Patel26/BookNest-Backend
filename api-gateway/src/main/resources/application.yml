@@ -1,0 +1,225 @@
+server:
+    port: 8080
+
+spring:
+    application:
+        name: api-gateway
+    cloud:
+        gateway:
+            discovery:
+                locator:
+                    enabled: true
+                    lower-case-service-id: true
+            routes:
+                # Auth Service Routes
+                - id: auth-service
+                  uri: lb://auth-service
+                  predicates:
+                      - Path=/api/v1/auth/**
+                  filters:
+                      - name: CircuitBreaker
+                        args:
+                            name: auth-cb
+                            fallbackUri: forward:/fallback/auth
+
+                # Book / Catalog Service Routes
+                - id: book-service
+                  uri: lb://book-service
+                  predicates:
+                      - Path=/api/v1/books/**
+                  filters:
+                      - JwtAuthenticationFilter
+                      - name: CircuitBreaker
+                        args:
+                            name: book-cb
+                            fallbackUri: forward:/fallback/book
+
+                # Cart Service Routes
+                - id: cart-service
+                  uri: lb://cart-service
+                  predicates:
+                      - Path=/api/v1/cart/**
+                  filters:
+                      - JwtAuthenticationFilter
+                      - name: CircuitBreaker
+                        args:
+                            name: cart-cb
+                            fallbackUri: forward:/fallback/cart
+
+                # Order Service Routes
+                - id: order-service
+                  uri: lb://order-service
+                  predicates:
+                      - Path=/api/v1/orders/**
+                  filters:
+                      - JwtAuthenticationFilter
+                      - name: CircuitBreaker
+                        args:
+                            name: order-cb
+                            fallbackUri: forward:/fallback/order
+
+                # Wallet Service Routes
+                - id: wallet-service
+                  uri: lb://wallet-service
+                  predicates:
+                      - Path=/api/v1/wallet/**
+                  filters:
+                      - JwtAuthenticationFilter
+                      - name: CircuitBreaker
+                        args:
+                            name: wallet-cb
+                            fallbackUri: forward:/fallback/wallet
+
+                # Review Service Routes
+                - id: review-service
+                  uri: lb://review-service
+                  predicates:
+                      - Path=/api/v1/reviews/**
+                  filters:
+                      - JwtAuthenticationFilter
+                      - name: CircuitBreaker
+                        args:
+                            name: review-cb
+                            fallbackUri: forward:/fallback/review
+
+                # Notification Service Routes
+                - id: notification-service
+                  uri: lb://notification-service
+                  predicates:
+                      - Path=/api/v1/notifications/**
+                  filters:
+                      - JwtAuthenticationFilter
+
+                # Wishlist Service Routes
+                - id: wishlist-service
+                  uri: lb://wishlist-service
+                  predicates:
+                      - Path=/api/v1/wishlist/**
+                  filters:
+                      - JwtAuthenticationFilter
+
+                # ─── Aggregated OpenAPI doc routes (no JWT) ───────────────────────
+                # These rewrite /aggregate/{svc}/v3/api-docs -> /v3/api-docs on each service.
+                - id: auth-docs
+                  uri: lb://auth-service
+                  predicates:
+                      - Path=/aggregate/auth-service/v3/api-docs
+                  filters:
+                      - SetPath=/v3/api-docs
+                - id: book-docs
+                  uri: lb://book-service
+                  predicates:
+                      - Path=/aggregate/book-service/v3/api-docs
+                  filters:
+                      - SetPath=/v3/api-docs
+                - id: cart-docs
+                  uri: lb://cart-service
+                  predicates:
+                      - Path=/aggregate/cart-service/v3/api-docs
+                  filters:
+                      - SetPath=/v3/api-docs
+                - id: order-docs
+                  uri: lb://order-service
+                  predicates:
+                      - Path=/aggregate/order-service/v3/api-docs
+                  filters:
+                      - SetPath=/v3/api-docs
+                - id: wallet-docs
+                  uri: lb://wallet-service
+                  predicates:
+                      - Path=/aggregate/wallet-service/v3/api-docs
+                  filters:
+                      - SetPath=/v3/api-docs
+                - id: review-docs
+                  uri: lb://review-service
+                  predicates:
+                      - Path=/aggregate/review-service/v3/api-docs
+                  filters:
+                      - SetPath=/v3/api-docs
+                - id: notification-docs
+                  uri: lb://notification-service
+                  predicates:
+                      - Path=/aggregate/notification-service/v3/api-docs
+                  filters:
+                      - SetPath=/v3/api-docs
+                - id: wishlist-docs
+                  uri: lb://wishlist-service
+                  predicates:
+                      - Path=/aggregate/wishlist-service/v3/api-docs
+                  filters:
+                      - SetPath=/v3/api-docs
+
+            default-filters:
+                - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+
+# ────────────────────────────────────────────────────────────────────────────
+# Aggregated Swagger UI – exposes a single /swagger-ui.html that lists every
+# microservice's OpenAPI spec (each service still serves its own docs too).
+# ────────────────────────────────────────────────────────────────────────────
+springdoc:
+    swagger-ui:
+        enabled: true
+        path: /swagger-ui.html
+        config-url: /v3/api-docs/swagger-config
+        urls:
+            - name: auth-service
+              url: /aggregate/auth-service/v3/api-docs
+            - name: book-service
+              url: /aggregate/book-service/v3/api-docs
+            - name: cart-service
+              url: /aggregate/cart-service/v3/api-docs
+            - name: order-service
+              url: /aggregate/order-service/v3/api-docs
+            - name: wallet-service
+              url: /aggregate/wallet-service/v3/api-docs
+            - name: review-service
+              url: /aggregate/review-service/v3/api-docs
+            - name: notification-service
+              url: /aggregate/notification-service/v3/api-docs
+            - name: wishlist-service
+              url: /aggregate/wishlist-service/v3/api-docs
+    api-docs:
+        enabled: true
+
+eureka:
+    client:
+        service-url:
+            defaultZone: http://eureka:${EUREKA_PASSWORD}@localhost:8761/eureka/
+        registry-fetch-interval-seconds: 5
+    instance:
+        prefer-ip-address: true
+
+# ────────────────────────────────────────────────────────────────────────────
+# Resilience4j – increase the default TimeLimiter timeout (default 1s is too
+# short for multi-step operations like placing orders).
+# ────────────────────────────────────────────────────────────────────────────
+resilience4j:
+    timelimiter:
+        configs:
+            default:
+                timeout-duration: 10s
+    circuitbreaker:
+        configs:
+            default:
+                sliding-window-size: 10
+                failure-rate-threshold: 50
+                wait-duration-in-open-state: 10s
+                permitted-number-of-calls-in-half-open-state: 3
+
+jwt:
+    secret: ${JWT_SECRET}
+
+management:
+    endpoints:
+        web:
+            exposure:
+                include: health,info,gateway,metrics
+    endpoint:
+        gateway:
+            enabled: true
+
+logging:
+    level:
+        org.springframework.cloud.gateway: DEBUG
+        reactor.netty: INFO
+
