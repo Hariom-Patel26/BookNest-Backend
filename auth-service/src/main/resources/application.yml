@@ -1,0 +1,113 @@
+server:
+    port: 8081
+
+spring:
+    application:
+        name: auth-service
+
+    datasource:
+        url: jdbc:mysql://localhost:3306/booknest_auth
+        username: ${MYSQL_USER}
+        password: ${MYSQL_ROOT_PASSWORD}
+        driver-class-name: com.mysql.cj.jdbc.Driver
+    jpa:
+        hibernate:
+            ddl-auto: update
+        show-sql: false
+        properties:
+            hibernate:
+                dialect: org.hibernate.dialect.MySQL8Dialect
+                format_sql: true
+    # ───────────────────────────────────────────────────────────────────────
+    # SMTP — for forgot-password OTP emails. Reuses the same env vars the
+    # notification-service uses, so you don't need new credentials.
+    #   BOOKNEST_MAIL_USERNAME = your.email@gmail.com
+    #   BOOKNEST_MAIL_PASSWORD = a Gmail "App Password" (NOT your normal pw)
+    # See: https://myaccount.google.com/apppasswords
+    # ───────────────────────────────────────────────────────────────────────
+    mail:
+        host: smtp.gmail.com
+        port: 587
+        username: ${BOOKNEST_MAIL_USERNAME}
+        password: ${BOOKNEST_MAIL_PASSWORD}
+        properties:
+            mail:
+                smtp:
+                    auth: true
+                    starttls:
+                        enable: true
+                        required: true
+                    connectiontimeout: 5000
+                    timeout: 5000
+                    writetimeout: 5000
+    security:
+        oauth2:
+            client:
+                registration:
+                    # ─── Google ────────────────────────────────────────────
+                    # Set in env/IDE:
+                    #   BOOKNEST_GOOGLE_CLIENT_ID
+                    #   BOOKNEST_GOOGLE_CLIENT_SECRET
+                    # In Google Cloud Console > Credentials > OAuth 2.0 Client:
+                    #   Authorized JavaScript origins:  http://localhost:8081
+                    #   Authorized redirect URIs:       http://localhost:8081/login/oauth2/code/google
+                    # The redirect URI must match {redirect-uri} below EXACTLY,
+                    # otherwise Google returns redirect_uri_mismatch.
+                    google:
+                        client-id: ${BOOKNEST_GOOGLE_CLIENT_ID}
+                        client-secret: ${BOOKNEST_GOOGLE_CLIENT_SECRET}
+                        redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+                        scope:
+                            - email
+                            - profile
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Where the SPA lives. The OAuth success handler redirects users here after
+# we issue the JWT. Override with BOOKNEST_FRONTEND_URL in production.
+# ────────────────────────────────────────────────────────────────────────────
+app:
+    frontend-url: ${BOOKNEST_FRONTEND_URL}
+
+jwt:
+    secret: ${JWT_SECRET}
+    expiration: 86400000 # 24 hours
+    refresh-expiration: 604800000 # 7 days
+
+# ───────────────────────────────────────────────────────────────────────────
+# Forgot-password OTP settings.
+# ───────────────────────────────────────────────────────────────────────────
+otp:
+    expiry-minutes: 10
+    from-email: ${BOOKNEST_MAIL_USERNAME}
+    from-name: BookNest
+
+eureka:
+    client:
+        service-url:
+            defaultZone: http://eureka:${EUREKA_PASSWORD}@localhost:8761/eureka/
+    instance:
+        prefer-ip-address: true
+
+management:
+    endpoints:
+        web:
+            exposure:
+                include: health,info,metrics,refresh
+    endpoint:
+        health:
+            show-details: always
+
+springdoc:
+    api-docs:
+        path: /v3/api-docs
+    swagger-ui:
+        path: /swagger-ui.html
+        operationsSorter: method
+        tagsSorter: alpha
+
+logging:
+    level:
+        com.booknest.auth: DEBUG
+        # Useful while wiring OAuth — comment out once stable:
+        org.springframework.security.oauth2: INFO

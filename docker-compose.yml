@@ -1,0 +1,363 @@
+# ╔════════════════════════════════════════════════════════════════════════════╗
+# ║  BookNest – Full-Stack Docker Compose (Production-Ready)                 ║
+# ╚════════════════════════════════════════════════════════════════════════════╝
+#
+# Usage:
+#   docker compose up -d            ← start everything
+#   docker compose up -d --build    ← rebuild images then start
+#   docker compose logs -f          ← tail all logs
+#   docker compose down -v          ← stop & remove volumes
+#
+# Default MySQL credentials:  root / root123
+# Default Eureka credentials: eureka / eureka123
+
+# Default Admin credentials:  admin / admin123
+# ──────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ════════════════════════  INFRASTRUCTURE  ════════════════════════════════
+
+  # ── MySQL ────────────────────────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: booknest-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      # Create all required databases on first run
+      MYSQL_DATABASE: booknest_auth
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+      - booknest-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u${MYSQL_USER}", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── Elasticsearch ────────────────────────────────────────────────────────
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.10.4
+    container_name: booknest-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=${ES_JAVA_OPTS}"
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    networks:
+      - booknest-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    restart: unless-stopped
+
+  # ── RabbitMQ ─────────────────────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: booknest-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "5672:5672"      # AMQP
+      - "15672:15672"    # Management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - booknest-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ════════════════════════  PLATFORM SERVICES  ════════════════════════════
+
+  # ── Eureka Server (service discovery) ────────────────────────────────────
+  eureka-server:
+    build: ./eureka-server
+    container_name: booknest-eureka-server
+    ports:
+      - "8761:8761"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+      EUREKA_PASSWORD: ${EUREKA_PASSWORD}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+    networks:
+      - booknest-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── API Gateway ──────────────────────────────────────────────────────────
+  api-gateway:
+    build: ./api-gateway
+    container_name: booknest-api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      JWT_SECRET: ${JWT_SECRET}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+    networks:
+      - booknest-network
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 50s
+    restart: unless-stopped
+
+  # ── Admin Server ─────────────────────────────────────────────────────────
+  admin-server:
+    build: ./admin-server
+    container_name: booknest-admin-server
+    ports:
+      - "9090:9090"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+    networks:
+      - booknest-network
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ════════════════════════  BUSINESS SERVICES  ════════════════════════════
+
+  # ── Auth Service ─────────────────────────────────────────────────────────
+  auth-service:
+    build: ./auth-service
+    container_name: booknest-auth-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/booknest_auth?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+      BOOKNEST_MAIL_USERNAME: ${BOOKNEST_MAIL_USERNAME}
+      BOOKNEST_MAIL_PASSWORD: ${BOOKNEST_MAIL_PASSWORD}
+      BOOKNEST_GOOGLE_CLIENT_ID: ${BOOKNEST_GOOGLE_CLIENT_ID}
+      BOOKNEST_GOOGLE_CLIENT_SECRET: ${BOOKNEST_GOOGLE_CLIENT_SECRET}
+
+      BOOKNEST_FRONTEND_URL: ${BOOKNEST_FRONTEND_URL}
+    networks:
+      - booknest-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Book Service ─────────────────────────────────────────────────────────
+  book-service:
+    build: ./book-service
+    container_name: booknest-book-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/booknest_books?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      SPRING_ELASTICSEARCH_URIS: http://elasticsearch:9200
+      ELASTICSEARCH_HOST: elasticsearch
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+    networks:
+      - booknest-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Cart Service ─────────────────────────────────────────────────────────
+  cart-service:
+    build: ./cart-service
+    container_name: booknest-cart-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/booknest_cart?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+    networks:
+      - booknest-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Order Service ────────────────────────────────────────────────────────
+  order-service:
+    build: ./order-service
+    container_name: booknest-order-service
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/booknest_orders?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+    networks:
+      - booknest-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Wallet Service ───────────────────────────────────────────────────────
+  wallet-service:
+    build: ./wallet-service
+    container_name: booknest-wallet-service
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/booknest_wallet?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+    networks:
+      - booknest-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Review Service ───────────────────────────────────────────────────────
+  review-service:
+    build: ./review-service
+    container_name: booknest-review-service
+    ports:
+      - "8086:8086"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/booknest_reviews?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+    networks:
+      - booknest-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Notification Service ─────────────────────────────────────────────────
+  notification-service:
+    build: ./notification-service
+    container_name: booknest-notification-service
+    ports:
+      - "8087:8087"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/booknest_notifications?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      BOOKNEST_MAIL_USERNAME: ${BOOKNEST_MAIL_USERNAME}
+      BOOKNEST_MAIL_PASSWORD: ${BOOKNEST_MAIL_PASSWORD}
+    networks:
+      - booknest-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Wishlist Service ─────────────────────────────────────────────────────
+  wishlist-service:
+    build: ./wishlist-service
+    container_name: booknest-wishlist-service
+    ports:
+      - "8088:8088"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/booknest_wishlist?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+    networks:
+      - booknest-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+# ════════════════════════  NETWORKS & VOLUMES  ═════════════════════════════
+
+networks:
+  booknest-network:
+    driver: bridge
+    name: booknest-network
+
+volumes:
+  mysql_data:
+    name: booknest-mysql-data
+  es_data:
+    name: booknest-es-data
+  rabbitmq_data:
+    name: booknest-rabbitmq-data

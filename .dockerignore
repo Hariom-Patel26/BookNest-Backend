@@ -1,0 +1,41 @@
+# ─── IDE & OS ──────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+.metadata/
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+
+# ─── Maven build (we copy only the final JAR into the image) ──────────────
+**/target/*
+!**/target/*.jar
+**/target/*-sources.jar
+**/target/original-*.jar
+
+# ─── Node / Frontend (if any) ─────────────────────────────────────────────
+**/node_modules/
+
+# ─── Git ───────────────────────────────────────────────────────────────────
+.git/
+.gitignore
+.gitattributes
+
+# ─── Docker ────────────────────────────────────────────────────────────────
+**/Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# ─── Documentation & misc ─────────────────────────────────────────────────
+*.md
+LICENSE
+
+# ─── Secrets ──────────────────────────────────────────────────────────────
+.env
+
