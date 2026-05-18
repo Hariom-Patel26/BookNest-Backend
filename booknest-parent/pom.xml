@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+	<modelVersion>4.0.0</modelVersion>
+
+	<groupId>com.booknest</groupId>
+	<artifactId>booknest-parent</artifactId>
+	<version>1.0.0</version>
+	<packaging>pom</packaging>
+
+	<name>BookNest Parent</name>
+	<description>Full Stack E-Commerce Bookstore Platform</description>
+
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>3.2.0</version>
+		<relativePath />
+	</parent>
+
+	<modules>
+		<module>../eureka-server</module>
+		<module>../api-gateway</module>
+		<module>../admin-server</module>
+		<module>../auth-service</module>
+		<module>../book-service</module>
+		<module>../cart-service</module>
+		<module>../order-service</module>
+		<module>../wallet-service</module>
+		<module>../review-service</module>
+		<module>../notification-service</module>
+		<module>../wishlist-service</module>
+	</modules>
+
+	<properties>
+		<java.version>17</java.version>
+		<spring-cloud.version>2023.0.0</spring-cloud.version>
+
+		<maven.compiler.source>17</maven.compiler.source>
+		<maven.compiler.target>17</maven.compiler.target>
+
+		<!-- SonarQube -->
+		<sonar.projectKey>booknest:${project.artifactId}</sonar.projectKey>
+		<sonar.projectName>BookNest - ${project.artifactId}</sonar.projectName>
+		<sonar.host.url>http://localhost:9000</sonar.host.url>
+		<sonar.java.coveragePlugin>jacoco</sonar.java.coveragePlugin>
+		<sonar.dynamicAnalysis>reuseReports</sonar.dynamicAnalysis>
+		<sonar.coverage.jacoco.xmlReportPaths>
+			${project.build.directory}/site/jacoco/jacoco.xml
+		</sonar.coverage.jacoco.xmlReportPaths>
+
+		<!-- Sonar exclusions (exception NOT excluded) -->
+		<sonar.exclusions>
+			**/dto/**,
+			**/entity/**,
+			**/config/**,
+			**/*Application.java
+		</sonar.exclusions>
+
+		<sonar.coverage.exclusions>
+			**/dto/**,
+			**/entity/**,
+			**/config/**,
+			**/*Application.java
+		</sonar.coverage.exclusions>
+
+		<jacoco.version>0.8.11</jacoco.version>
+		<springdoc.version>2.5.0</springdoc.version>
+		<razorpay.version>1.4.6</razorpay.version>
+	</properties>
+
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>org.springframework.cloud</groupId>
+				<artifactId>spring-cloud-dependencies</artifactId>
+				<version>${spring-cloud.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
+	<build>
+		<plugins>
+
+			<!-- Spring Boot -->
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+
+			<!-- Sonar -->
+			<plugin>
+				<groupId>org.sonarsource.scanner.maven</groupId>
+				<artifactId>sonar-maven-plugin</artifactId>
+				<version>3.10.0.2594</version>
+			</plugin>
+
+			<!-- JaCoCo -->
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>${jacoco.version}</version>
+
+				<!-- ✅ Exclusions (exception NOT excluded) -->
+				<configuration>
+					<excludes>
+						<exclude>com/booknest/**/Application.class</exclude>
+						<exclude>com/booknest/**/dto/**/*.class</exclude>
+						<exclude>com/booknest/**/entity/**/*.class</exclude>
+						<exclude>com/booknest/**/config/**/*.class</exclude>
+					</excludes>
+				</configuration>
+
+				<executions>
+					<execution>
+						<id>prepare-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+
+					<execution>
+						<id>report</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+						<configuration>
+							<outputDirectory>
+								${project.build.directory}/site/jacoco
+							</outputDirectory>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+		</plugins>
+	</build>
+
+</project>
