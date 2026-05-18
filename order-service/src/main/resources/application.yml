@@ -1,0 +1,73 @@
+server:
+    port: 8084
+
+spring:
+    application:
+        name: order-service
+    datasource:
+        url: jdbc:mysql://localhost:3306/booknest_orders
+        username: ${MYSQL_USER}
+        password: ${MYSQL_ROOT_PASSWORD}
+        driver-class-name: com.mysql.cj.jdbc.Driver
+    jpa:
+        hibernate:
+            ddl-auto: update
+        show-sql: false
+    rabbitmq:
+        host: localhost #${RABBITMQ_HOST}
+        port: 5672 #${RABBITMQ_PORT}
+        username: guest #${RABBITMQ_USERNAME}
+        password: guest #${RABBITMQ_PASSWORD}
+        connection-timeout: 5000
+        template:
+            retry:
+                enabled: true
+                initial-interval: 1000
+                max-attempts: 3
+                max-interval: 5000
+                multiplier: 2.0
+
+# ─── Async notification dispatch (RabbitMQ topology) ───────────────────────
+app:
+    notifications:
+        exchange: booknest.notifications.exchange
+        queue: booknest.notifications.queue
+        routing-key: notification.dispatch
+
+eureka:
+    client:
+        service-url:
+            defaultZone: http://eureka:${EUREKA_PASSWORD}@localhost:8761/eureka/
+    instance:
+        prefer-ip-address: true
+
+# ─── Razorpay ──────────────────────────────────────────────────────────────
+# Set these via env vars in production:
+#   RAZORPAY_KEY_ID=rzp_test_xxxxxxxx
+#   RAZORPAY_KEY_SECRET=xxxxxxxxxxxxxxxxx
+razorpay:
+    key-id: ${RAZORPAY_KEY_ID}
+    key-secret: ${RAZORPAY_KEY_SECRET}
+    currency: ${RAZORPAY_CURRENCY}
+
+# ─── Springdoc / Swagger ───────────────────────────────────────────────────
+springdoc:
+    api-docs:
+        path: /v3/api-docs
+    swagger-ui:
+        path: /swagger-ui.html
+        operationsSorter: method
+        tagsSorter: alpha
+
+management:
+    endpoints:
+        web:
+            exposure:
+                include: health,info,metrics
+    endpoint:
+        health:
+            show-details: always
+
+logging:
+    level:
+        com.booknest.order: DEBUG
